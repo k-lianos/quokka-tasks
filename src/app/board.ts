@@ -9,13 +9,21 @@ import { TasksStore } from './tasks.store';
 export class Board {
     private readonly store = inject(TasksStore);
     readonly openTicketId = signal<string | null>(null);
+    /** What had focus when the editor opened (the card or button clicked), to get focus back on close. */
+    private opener: HTMLElement | null = null;
 
     open(id: string): void {
+        this.opener = document.activeElement instanceof HTMLElement ? document.activeElement : null;
         this.openTicketId.set(id);
     }
 
+    /** Closes the editor and returns focus to its opener. Nothing to return to when the opener is gone
+     *  (the ticket was deleted) or is about to go (Save moved it to another list): focus stays on the body. */
     close(): void {
         this.openTicketId.set(null);
+        const opener = this.opener;
+        this.opener = null;
+        if (opener?.isConnected) opener.focus();
     }
 
     /** `toIndex` defaults to CDK's currentIndex, the final index in the target list, which is what moveTicket expects.

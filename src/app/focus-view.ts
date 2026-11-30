@@ -10,7 +10,7 @@ import { TasksStore } from './tasks.store';
 /** A full date as the native input reports it; partial typing can yield years like 0002. */
 const isCompleteDate = (value: string): boolean => value >= '1000-01-01';
 
-/** Modal editor for one ticket. Edits are drafts until Save; closing without saving discards them. */
+/** Modal editor for one ticket. Edits are drafts until Save, which saves and closes; closing without saving discards them. */
 @Component({
     selector: 'app-focus-view',
     imports: [ConfirmDialog],
@@ -204,6 +204,7 @@ export class FocusView {
             dueTime: this.dueTime(),
         };
         void this.store.change(t => saveTicketEdits(t, id, edits, this.store.today(), new Date().toISOString()));
+        this.closed.emit();
     }
 
     protected setStatus(status: Status): void {

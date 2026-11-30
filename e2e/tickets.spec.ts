@@ -35,6 +35,8 @@ test.describe('with a seeded ticket', () => {
         await dialog.getByLabel('Priority').selectOption({ label: 'High' });
         await dialog.getByLabel('Estimate').fill('2h');
         await dialog.getByRole('button', { name: 'Save' }).click();
+        await expect(dialog).toBeHidden();
+        await expect(list(page, 'Backlog').getByRole('button', { name: /Renamed/ })).toBeFocused();
         await expect
             .poll(async () => byId((await readData()).tickets, 's'))
             .toMatchObject({ title: 'Renamed', status: 'in_progress', priority: 'high', estimate: '2h' });

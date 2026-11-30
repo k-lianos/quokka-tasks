@@ -31,7 +31,6 @@ test.describe('a pending ticket today', () => {
         await dateField(page).blur();
         await save(page);
         await expect.poll(() => findT(readData)).toMatchObject({ date: past, status: 'completed' });
-        await editor(page).getByRole('button', { name: 'Close' }).click();
         await goTo(page, `#/day/${past}`);
         await expect(list(page, 'Done')).toContainText('Tango');
     });
@@ -54,13 +53,28 @@ test.describe('a pending ticket today', () => {
         await field(page, 'Due time').blur();
         await save(page);
         await expect.poll(() => findT(readData)).toMatchObject({ dueTime: '09:30' });
-        await editor(page).getByRole('button', { name: 'Close' }).click();
         await expect(now(page)).toContainText('09:30');
         await openT(page);
         await expect(field(page, 'Due time')).toHaveValue('09:30');
         await editor(page).getByRole('button', { name: 'Close' }).click();
         await page.getByRole('button', { name: 'Week' }).click();
         await expect(list(page, formatDayHeader(day(0)))).toContainText('09:30');
+    });
+
+    test('save closes the editor and focuses Open again', async ({ quokka: { page } }) => {
+        await openT(page);
+        await field(page, 'Title').fill('Tango 2');
+        await save(page);
+        await expect(editor(page)).toBeHidden();
+        await expect(now(page).getByRole('button', { name: 'Open' })).toBeFocused();
+    });
+
+    test('escape closes the editor and focuses Open again', async ({ quokka: { page } }) => {
+        await openT(page);
+        await field(page, 'Title').focus();
+        await page.keyboard.press('Escape');
+        await expect(editor(page)).toBeHidden();
+        await expect(now(page).getByRole('button', { name: 'Open' })).toBeFocused();
     });
 
     test('created and updated show, and updated changes', async ({ quokka: { page, readData } }) => {
@@ -97,7 +111,6 @@ test.describe('a timed ticket today', () => {
         await field(page, 'Due time').blur();
         await save(page);
         await expect.poll(() => findT(readData)).toMatchObject({ dueTime: null });
-        await editor(page).getByRole('button', { name: 'Close' }).click();
         await expect(page.getByText('14:00')).toHaveCount(0);
     });
 
