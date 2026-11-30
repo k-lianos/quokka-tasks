@@ -899,12 +899,53 @@ app-day-row {
 .day-row-start:hover {
     background: var(--color-accent-tint);
 }
+/* Complete: a quiet round check that turns success-green on hover. */
+.day-row-complete {
+    flex: none;
+    display: grid;
+    place-items: center;
+    width: 28px;
+    height: 28px;
+    padding: 0;
+    border: none;
+    border-radius: 50%;
+    background: transparent;
+    color: var(--color-text-muted);
+    box-shadow: inset 0 0 0 1.5px color-mix(in srgb, var(--color-text-muted), transparent 40%);
+    transition:
+        background var(--transition-fast),
+        color var(--transition-fast),
+        box-shadow var(--transition-fast);
+}
+.day-row-complete:hover {
+    color: var(--color-success);
+    background: color-mix(in srgb, var(--color-success) 12%, transparent);
+    box-shadow: inset 0 0 0 1.5px var(--color-success);
+}
+.day-row-complete:focus-visible {
+    box-shadow: var(--focus-ring);
+}
 app-day-row.is-locked .day-row {
     background: transparent;
     box-shadow: inset 0 0 0 1px color-mix(in srgb, var(--color-text-muted), transparent 50%);
 }
 app-day-row.is-locked .day-row:hover {
     background: var(--color-surface-raised);
+}
+/* The row just completed flashes green as it lands in Done. */
+app-day-row.is-just-completed .day-row {
+    animation: day-row-completed 600ms ease;
+}
+@keyframes day-row-completed {
+    from {
+        background: color-mix(in srgb, var(--color-success) 12%, transparent);
+        box-shadow: inset 0 0 0 1px var(--color-success);
+    }
+}
+@media (prefers-reduced-motion: reduce) {
+    app-day-row.is-just-completed .day-row {
+        animation: none;
+    }
 }
 app-day-row.is-locked .day-row-title {
     color: var(--color-text-muted);
