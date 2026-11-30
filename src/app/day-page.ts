@@ -1,6 +1,6 @@
 import { CdkDrag, CdkDragDrop, CdkDragPlaceholder, CdkDropList } from '@angular/cdk/drag-drop';
 import { CdkScrollable } from '@angular/cdk/scrolling';
-import { Component, computed, inject, input } from '@angular/core';
+import { Component, computed, inject, input, signal } from '@angular/core';
 import { nowTicket, upNextToIndex } from '../domain/day';
 import { canDropInto } from '../domain/drop';
 import { listOf, updateTicket } from '../domain/tickets';
@@ -41,9 +41,11 @@ const CLICK_AFTER_DRAG_MS = 150;
                                 [cdkDragData]="t.id"
                                 [ticket]="t"
                                 [showStart]="t.status === 'pending'"
+                                [showComplete]="true"
                                 (cdkDragEnded)="lastDragEnd = nowMs()"
                                 (open)="onOpen(t.id)"
                                 (start)="start(t.id)"
+                                (complete)="complete(t.id)"
                             >
                                 <div *cdkDragPlaceholder class="card-placeholder"></div>
                             </app-day-row>
@@ -59,7 +61,12 @@ const CLICK_AFTER_DRAG_MS = 150;
                 <section class="day-section" aria-label="Done">
                     <h2 class="day-section-heading">Done</h2>
                     @for (t of done(); track t.id) {
-                        <app-day-row class="is-locked" [ticket]="t" (open)="board.open(t.id)" />
+                        <app-day-row
+                            class="is-locked"
+                            [class.is-just-completed]="t.id === justCompleted()"
+                            [ticket]="t"
+                            (open)="board.open(t.id)"
+                        />
                     }
                 </section>
             } @else if (isPast()) {
@@ -84,6 +91,9 @@ export class DayPage {
     protected readonly upNext = computed(() => this.open().filter(t => t.id !== this.now()?.id));
     protected readonly done = computed(() => this.tickets().filter(t => t.status === 'completed'));
 
+    /** The ticket last completed from a row here; its Done row flashes so you can see where it went. */
+    protected readonly justCompleted = signal<string | null>(null);
+
     protected lastDragEnd = 0;
     protected readonly nowMs = Date.now;
 
@@ -103,5 +113,10 @@ export class DayPage {
 
     protected start(id: string): void {
         void this.store.change(t => updateTicket(t, id, { status: 'in_progress' }, new Date().toISOString()));
+    }
+
+    protected complete(id: string): void {
+        this.justCompleted.set(id);
+        void this.store.change(t => updateTicket(t, id, { status: 'completed' }, new Date().toISOString()));
     }
 }
