@@ -3,7 +3,7 @@ import { CdkScrollable } from '@angular/cdk/scrolling';
 import { Component, computed, inject, input, signal } from '@angular/core';
 import { nowTicket, upNextToIndex } from '../domain/day';
 import { canDropInto } from '../domain/drop';
-import { listOf, updateTicket } from '../domain/tickets';
+import { deleteTicket, listOf, updateTicket } from '../domain/tickets';
 import { AddTicket } from './add-ticket';
 import { Board } from './board';
 import { DayRow } from './day-row';
@@ -42,10 +42,12 @@ const CLICK_AFTER_DRAG_MS = 150;
                                 [ticket]="t"
                                 [showStart]="t.status === 'pending'"
                                 [showComplete]="true"
+                                [showDelete]="true"
                                 (cdkDragEnded)="lastDragEnd = nowMs()"
                                 (open)="onOpen(t.id)"
                                 (start)="start(t.id)"
                                 (complete)="complete(t.id)"
+                                (delete)="remove(t.id)"
                             >
                                 <div *cdkDragPlaceholder class="card-placeholder"></div>
                             </app-day-row>
@@ -65,7 +67,9 @@ const CLICK_AFTER_DRAG_MS = 150;
                             class="is-locked"
                             [class.is-just-completed]="t.id === justCompleted()"
                             [ticket]="t"
+                            [showDelete]="!isPast()"
                             (open)="board.open(t.id)"
+                            (delete)="remove(t.id)"
                         />
                     }
                 </section>
@@ -118,5 +122,9 @@ export class DayPage {
     protected complete(id: string): void {
         this.justCompleted.set(id);
         void this.store.change(t => updateTicket(t, id, { status: 'completed' }, new Date().toISOString()));
+    }
+
+    protected remove(id: string): void {
+        void this.store.change(t => deleteTicket(t, id));
     }
 }

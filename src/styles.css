@@ -899,8 +899,9 @@ app-day-row {
 .day-row-start:hover {
     background: var(--color-accent-tint);
 }
-/* Complete: a quiet round check that turns success-green on hover. */
-.day-row-complete {
+/* Complete and Delete: quiet round icon buttons. Complete turns success-green on hover, Delete danger-red. */
+.day-row-complete,
+.day-row-delete {
     flex: none;
     display: grid;
     place-items: center;
@@ -922,7 +923,13 @@ app-day-row {
     background: color-mix(in srgb, var(--color-success) 12%, transparent);
     box-shadow: inset 0 0 0 1.5px var(--color-success);
 }
-.day-row-complete:focus-visible {
+.day-row-delete:hover {
+    color: var(--color-danger);
+    background: color-mix(in srgb, var(--color-danger) 12%, transparent);
+    box-shadow: inset 0 0 0 1.5px var(--color-danger);
+}
+.day-row-complete:focus-visible,
+.day-row-delete:focus-visible {
     box-shadow: var(--focus-ring);
 }
 app-day-row.is-locked .day-row {
