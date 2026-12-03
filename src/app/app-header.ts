@@ -1,10 +1,11 @@
 import { Component, computed, input, output } from '@angular/core';
+import { UpdateButton } from './update-button';
 import { WindowControls } from './window-controls';
 
-/** Title bar: brand, the view's heading (+ day progress), ‹ Today › and Day | Week, window controls. */
+/** Title bar: brand, the view's heading (+ day progress), ‹ Today › and Day | Week, the update button, window controls. */
 @Component({
     selector: 'app-header',
-    imports: [WindowControls],
+    imports: [UpdateButton, WindowControls],
     template: `
         <header class="app-header title-bar">
             <div class="app-header-lead">
@@ -78,7 +79,10 @@ import { WindowControls } from './window-controls';
                     </button>
                 </div>
             </div>
-            <app-window-controls />
+            <div class="app-header-trail">
+                <app-update-button />
+                <app-window-controls />
+            </div>
         </header>
     `,
 })

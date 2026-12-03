@@ -186,8 +186,12 @@ button {
     gap: var(--space-5);
     min-width: 0;
 }
-.app-header app-window-controls {
+.app-header-trail {
+    display: flex;
+    align-items: center;
     justify-self: end;
+    gap: var(--space-3);
+    min-width: 0;
 }
 
 .brand {
@@ -260,6 +264,23 @@ button {
 .pill-button.is-primary {
     background: var(--color-accent);
     color: var(--color-on-accent);
+}
+
+.update-button {
+    border: 1px solid var(--color-accent);
+    background: var(--color-accent-tint);
+    color: var(--color-accent);
+    white-space: nowrap;
+}
+.update-button:disabled {
+    cursor: progress;
+    border-color: var(--color-border);
+    color: var(--color-text-muted);
+}
+.update-button.is-failed {
+    border-color: var(--color-danger);
+    color: var(--color-danger);
+    background: color-mix(in srgb, var(--color-danger) 15%, transparent);
 }
 
 .app-header-nav {
