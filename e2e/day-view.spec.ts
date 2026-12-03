@@ -28,6 +28,14 @@ test.describe('with an in-progress ticket', () => {
         await expect(page.getByRole('dialog')).toHaveCount(0);
     });
 
+    test('Delete removes an Up next ticket without asking', async ({ quokka: { page, readData } }) => {
+        await expect(now(page).getByRole('button', { name: 'Delete' })).toHaveCount(0);
+        await row(list(page, 'Up next'), 'Bravo').getByRole('button', { name: 'Delete' }).click();
+        await expect(list(page, 'Up next')).not.toContainText('Bravo');
+        await expect(page.getByRole('dialog')).toHaveCount(0);
+        await expect.poll(async () => (await readData()).tickets.map(t => t.id)).not.toContain('b');
+    });
+
     test('deleting the Now ticket re-picks Now', async ({ quokka: { page } }) => {
         await now(page).getByRole('button', { name: 'Open' }).click();
         await editor(page).getByRole('button', { name: 'Delete' }).click();
@@ -51,6 +59,11 @@ test.describe('with two in-progress tickets', () => {
         await charlie.getByRole('button', { name: 'Complete' }).click();
         await expect(list(page, 'Done')).toContainText('Charlie');
     });
+
+    test('Delete removes an in-progress Up next ticket', async ({ quokka: { page } }) => {
+        await row(list(page, 'Up next'), 'Charlie').getByRole('button', { name: 'Delete' }).click();
+        await expect(list(page, 'Up next')).not.toContainText('Charlie');
+    });
 });
 
 test.describe('with pending and completed tickets', () => {
@@ -73,9 +86,15 @@ test.describe('with pending and completed tickets', () => {
         await expect(list(page, 'Done').getByRole('button', { name: 'Complete' })).toHaveCount(0);
     });
 
+    test('Delete removes a Done ticket', async ({ quokka: { page } }) => {
+        await row(list(page, 'Done'), 'Delta').getByRole('button', { name: 'Delete' }).click();
+        await expect(list(page, 'Done')).toHaveCount(0);
+    });
+
     test('a past day is read-only', async ({ quokka: { page } }) => {
         await goTo(page, `#/day/${day(-1)}`);
         await expect(list(page, 'Done')).toContainText('Past done');
+        await expect(list(page, 'Done').getByRole('button', { name: 'Delete' })).toHaveCount(0);
         await expect(list(page, 'Up next')).toHaveCount(0);
         await expect(list(page, 'Planned')).toHaveCount(0);
         await expect(page.getByRole('main').getByRole('region', { name: 'Done' }).getByRole('button', { name: '+ add' })).toHaveCount(0);
@@ -97,5 +116,12 @@ test.describe('with a ticket tomorrow', () => {
         await row(list(page, 'Planned'), 'Foxtrot').getByRole('button', { name: 'Complete' }).click();
         await expect(list(page, 'Done')).toContainText('Foxtrot');
         await expect(list(page, 'Planned')).not.toContainText('Foxtrot');
+    });
+
+    test('a planned ticket can be deleted', async ({ quokka: { page } }) => {
+        await goTo(page, `#/day/${day(1)}`);
+        await row(list(page, 'Planned'), 'Foxtrot').getByRole('button', { name: 'Delete' }).click();
+        await expect(list(page, 'Planned')).not.toContainText('Foxtrot');
+        await expect(list(page, 'Planned')).toContainText('Drag tickets here from the backlog');
     });
 });
