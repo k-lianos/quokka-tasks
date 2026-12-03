@@ -8,6 +8,18 @@ Windows `x64` `.zip` on a Windows runner, and publishes them all as a GitHub Rel
 In Claude Code, `/release` (optionally `/release 0.2.0` or `/release minor`) runs this whole
 procedure for you.
 
+Installed apps check GitHub's latest release and offer to download it (see "Updates" in
+`docs/architecture.md`). That check relies on three things, so keep them or update
+`src/domain/updates.ts` in the same change:
+
+- The tag is `vX.Y.Z` (no pre-release suffix), and the release is not marked pre-release or draft:
+  the check reads only `releases/latest`.
+- The Linux asset ends in `.deb`.
+- The macOS and Windows zips contain `darwin-<arch>` / `win32-<arch>` (`arm64`, `x64`) in their
+  names, as the Forge zip maker names them today.
+
+If an asset name stops matching, the app falls back to opening the release page.
+
 ## Choosing the version
 
 [Semantic versioning](https://semver.org), read from the Conventional Commits since the last tag:
