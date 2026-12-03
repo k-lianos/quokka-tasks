@@ -1,6 +1,8 @@
 // Checks GitHub for a newer release and downloads it on request. The only network access in the app.
 // Electron is passed in (UpdaterDeps), so this module is unit-tested with a stub fetch and fake timers.
+import { rmSync } from 'node:fs';
 import * as fs from 'node:fs/promises';
+import * as path from 'node:path';
 import { applyCheck, pickAsset, type LatestRelease, type ReleaseAsset } from '../src/domain/updates';
 import type { UpdateState } from '../src/shared/updates';
 import { downloadFile } from './download';
@@ -39,6 +41,8 @@ export interface Updater {
     act(): void;
     /** One check now. Offline or already checking: does nothing (offline also schedules a retry). */
     checkNow(): Promise<void>;
+    /** On quit: stops the checks, aborts a download and removes its partial file before the process exits. */
+    dispose(): void;
 }
 
 export function createUpdater(deps: UpdaterDeps): Updater {
@@ -48,20 +52,33 @@ export function createUpdater(deps: UpdaterDeps): Updater {
     let checking = false;
     let offlineRetry: ReturnType<typeof setTimeout> | null = null;
     let download: AbortController | null = null;
+    /** The `.part` file of the download in progress. */
+    let partFile: string | null = null;
+    const timers: ReturnType<typeof setTimeout>[] = [];
 
     function set(next: UpdateState): void {
         if (next === state) return;
         state = next;
-        deps.send(next);
+        try {
+            deps.send(next);
+        } catch (e) {
+            // The window is closing; the state still advances and a new UI asks for it with getState.
+            console.warn('Could not send the update state:', e instanceof Error ? e.message : e);
+        }
+    }
+
+    /** Check again in 5 minutes (once): used while offline and after a network failure. */
+    function retryLater(): void {
+        offlineRetry ??= setTimeout(() => {
+            offlineRetry = null;
+            void checkNow();
+        }, OFFLINE_RETRY_MS);
     }
 
     async function checkNow(): Promise<void> {
         if (checking) return;
         if (!deps.isOnline()) {
-            offlineRetry ??= setTimeout(() => {
-                offlineRetry = null;
-                void checkNow();
-            }, OFFLINE_RETRY_MS);
+            retryLater();
             return;
         }
         checking = true;
@@ -82,7 +99,15 @@ export function createUpdater(deps: UpdaterDeps): Updater {
     }
 
     async function fetchLatest(): Promise<LatestRelease> {
-        const res = await deps.fetch(deps.feedUrl, { headers: { Accept: 'application/vnd.github+json', 'User-Agent': 'quokka-tasks' } });
+        let res: Response;
+        try {
+            res = await deps.fetch(deps.feedUrl, { headers: { Accept: 'application/vnd.github+json', 'User-Agent': 'quokka-tasks' } });
+        } catch (e) {
+            // The network itself failed (e.g. just woken from sleep, DNS not up yet): try again soon.
+            // An HTTP error or bad JSON waits for the next regular check.
+            retryLater();
+            throw e;
+        }
         if (!res.ok) throw new Error(`HTTP ${res.status}`);
         return toLatestRelease(await res.json(), deps.platform, deps.arch);
     }
@@ -90,6 +115,8 @@ export function createUpdater(deps: UpdaterDeps): Updater {
     function startDownload(asset: ReleaseAsset, version: string): void {
         const controller = new AbortController();
         download = controller;
+        // downloadFile refuses a name that isn't a plain file name; never point dispose() outside the folder.
+        partFile = path.basename(asset.name) === asset.name ? path.join(deps.downloadsDir, `${asset.name}.part`) : null;
         const current = (): boolean => download === controller;
         set({ kind: 'downloading', version, percent: null });
         void (async () => {
@@ -113,15 +140,18 @@ export function createUpdater(deps: UpdaterDeps): Updater {
                 console.warn('Update download failed:', e instanceof Error ? e.message : e);
                 set({ kind: 'failed', version });
             } finally {
-                if (current()) download = null;
+                if (current()) {
+                    download = null;
+                    partFile = null;
+                }
             }
         })();
     }
 
     return {
         start() {
-            setTimeout(() => void checkNow(), deps.firstDelayMs);
-            setInterval(() => void checkNow(), CHECK_INTERVAL_MS);
+            timers.push(setTimeout(() => void checkNow(), deps.firstDelayMs));
+            timers.push(setInterval(() => void checkNow(), CHECK_INTERVAL_MS));
             deps.onResume(() => void checkNow());
         },
         state: () => state,
@@ -132,6 +162,15 @@ export function createUpdater(deps: UpdaterDeps): Updater {
             else if (s.kind === 'downloaded') deps.showItemInFolder(s.path);
         },
         checkNow,
+        dispose() {
+            for (const t of timers) clearTimeout(t);
+            if (offlineRetry) clearTimeout(offlineRetry);
+            download?.abort();
+            download = null;
+            // Synchronous: the process is about to exit, so the download's own cleanup may never run.
+            if (partFile) rmSync(partFile, { force: true });
+            partFile = null;
+        },
     };
 }
 

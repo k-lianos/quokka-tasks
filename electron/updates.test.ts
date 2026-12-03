@@ -201,3 +201,67 @@ test('a newer release during a download aborts it', async () => {
     await vi.waitFor(async () => expect(await fs.readdir(dir)).toEqual([]));
     expect(u.state()).toEqual({ kind: 'available', version: '0.9.0' }); // the aborted download doesn't report a failure
 });
+
+test('a network failure retries in 5 minutes; an HTTP error does not', async () => {
+    feed = () => Promise.reject(new Error('getaddrinfo ENOTFOUND'));
+    const u = updater();
+    await u.checkNow();
+    feed = () => Response.json(release('v0.8.0'));
+    await vi.advanceTimersByTimeAsync(OFFLINE_RETRY_MS);
+    expect(feedCalls).toHaveLength(2);
+    expect(u.state().kind).toBe('available');
+
+    const v = updater();
+    feed = () => new Response('rate limited', { status: 403 });
+    await v.checkNow();
+    await vi.advanceTimersByTimeAsync(OFFLINE_RETRY_MS);
+    expect(feedCalls).toHaveLength(3);
+});
+
+test('a UI that cannot be reached does not break the download', async () => {
+    const u = updater({
+        send: () => {
+            throw new Error('Object has been destroyed');
+        },
+    });
+    await u.checkNow();
+    u.act();
+    await vi.waitFor(() => expect(u.state().kind).toBe('downloaded'));
+});
+
+test('dispose aborts a download and removes its partial file at once', async () => {
+    asset = () =>
+        new Response(
+            new ReadableStream({
+                start(controller) {
+                    controller.enqueue(new Uint8Array([1, 2, 3]));
+                },
+            }),
+        );
+    const u = updater();
+    await u.checkNow();
+    u.act();
+    await vi.waitFor(async () => expect(await fs.readdir(dir)).toEqual(['quokka-tasks_0.8.0_amd64.deb.part']));
+    u.dispose();
+    expect(await fs.readdir(dir)).toEqual([]);
+});
+
+test('dispose never removes anything outside the downloads folder', async () => {
+    const outside = path.join(path.dirname(dir), `${path.basename(dir)}-x.deb.part`);
+    await fs.writeFile(outside, 'not ours');
+    try {
+        feed = () =>
+            Response.json({
+                tag_name: 'v0.8.0',
+                html_url: 'https://example.com',
+                assets: [{ name: `../${path.basename(dir)}-x.deb`, size: 1, browser_download_url: ASSET_URL }],
+            });
+        const u = updater();
+        await u.checkNow();
+        u.act();
+        u.dispose();
+        expect(await fs.readFile(outside, 'utf8')).toBe('not ours');
+    } finally {
+        await fs.rm(outside, { force: true });
+    }
+});

@@ -53,6 +53,7 @@ function start(): void {
     ipcMain.handle(IPC.updateGetState, () => updater?.state() ?? { kind: 'none' });
     ipcMain.on(IPC.updateAction, () => updater?.act());
     updater?.start();
+    app.on('will-quit', () => updater?.dispose());
 
     mainWindow = createWindow(store);
     app.on('activate', () => {
@@ -81,7 +82,9 @@ function createAppUpdater(): Updater | null {
         onResume: cb => powerMonitor.on('resume', cb),
         openExternal: url => openInBrowser(url, u => shell.openExternal(u)),
         showItemInFolder: p => shell.showItemInFolder(p),
-        send: state => mainWindow?.webContents.send(IPC.updateState, state),
+        send: state => {
+            if (mainWindow && !mainWindow.isDestroyed()) mainWindow.webContents.send(IPC.updateState, state);
+        },
     });
 }
 
