@@ -7,6 +7,7 @@ import * as os from 'node:os';
 import * as path from 'node:path';
 import { addDays, startOfWeek, todayLocal, weekDates } from '../src/domain/dates';
 import { makeTicket } from '../src/domain/testUtils';
+import { emptyDataFile } from '../src/domain/validate';
 import { BUILT_FILES, staleSource } from './build-check';
 import type { DataFile, Ticket } from '../src/shared/types';
 
@@ -21,7 +22,11 @@ export interface Quokka {
     dir: string;
     /** Today when the app launched. */
     today: string;
-    /** `tasks.json` as saved on disk. Saves are async: wrap checks in `expect.poll`. */
+    /**
+     * `tasks.json` as saved on disk, or an empty data file if the app hasn't saved yet (an unseeded
+     * app writes nothing until the first change). Saves are async: wrap checks in `expect.poll`,
+     * which retries a failed assertion but not a thrown error. Invalid JSON and other read errors still throw.
+     */
     readData(): Promise<DataFile>;
     /** The file names in the data directory, sorted. */
     files(): Promise<string[]>;
@@ -112,7 +117,16 @@ export const test = base.extend<{ seed: DataFile | string | null; quokka: Quokka
                     page,
                     dir,
                     today,
-                    readData: async () => JSON.parse(await fs.readFile(file, 'utf8')) as DataFile,
+                    readData: async () => {
+                        let text: string;
+                        try {
+                            text = await fs.readFile(file, 'utf8');
+                        } catch (e) {
+                            if ((e as NodeJS.ErrnoException).code === 'ENOENT') return emptyDataFile();
+                            throw e;
+                        }
+                        return JSON.parse(text) as DataFile;
+                    },
                     files: async () => (await fs.readdir(dir)).sort(),
                 });
             } finally {
