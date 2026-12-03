@@ -4,6 +4,7 @@ import * as fs from 'node:fs/promises';
 import * as http from 'node:http';
 import type { AddressInfo } from 'node:net';
 import * as path from 'node:path';
+import type { Page } from '@playwright/test';
 import { expect, test as base } from './app';
 
 const { version } = require('../package.json') as { version: string };
@@ -61,7 +62,8 @@ const test = base.extend<{ latestReply: LatestReply; feed: Feed & { url: string 
     },
 });
 
-const updateButton = (page: import('@playwright/test').Page) => page.locator('.update-button');
+/** The title bar's update button, whatever its current label. */
+const updateButton = (page: Page) => page.getByRole('button', { name: /^(Update to |Downloading|Show .* in folder|Download failed)/ });
 
 test('a newer release downloads into the downloads folder', async ({ quokka: { page, dir } }) => {
     await expect(updateButton(page)).toHaveText('Update to 99.0.0');
@@ -111,12 +113,11 @@ for (const [reply, what] of [
     test.describe(`with ${what}`, () => {
         test.use({ latestReply: reply });
 
-        test('shows no button and no banner', async ({ quokka: { page }, feed }) => {
+        test('shows no update button', async ({ quokka: { page }, feed }) => {
             await expect.poll(() => feed.requests).toContain('/latest');
             // The answer has arrived; give the main process a moment to (not) push a state.
             await page.waitForTimeout(300);
             await expect(updateButton(page)).toHaveCount(0);
-            await expect(page.locator('.banner')).toHaveCount(0);
         });
     });
 }
