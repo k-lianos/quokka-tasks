@@ -1,4 +1,5 @@
 // Rules for the update check: comparing release versions and picking the file to download.
+import type { UpdateState } from '../shared/updates';
 
 /** A file attached to a GitHub Release. */
 export interface ReleaseAsset {
@@ -34,4 +35,24 @@ export function pickAsset(assets: ReleaseAsset[], platform: string, arch: string
         return assets.find(a => a.name.endsWith('.zip') && a.name.includes(`${platform}-${arch}`)) ?? null;
     }
     return null;
+}
+
+/** The latest published release, as the update check reads it. */
+export interface LatestRelease {
+    /** Without the `v`, e.g. `0.8.0`. */
+    version: string;
+    /** The release page on GitHub. */
+    pageUrl: string;
+    /** The file for this machine, or null if none fits. */
+    asset: ReleaseAsset | null;
+}
+
+/**
+ * The state after a successful check. A release no newer than the running version, or than the one
+ * already offered, changes nothing (so a finished download stays finished); a newer one replaces it.
+ */
+export function applyCheck(state: UpdateState, latest: LatestRelease, current: string): UpdateState {
+    if (!isNewer(latest.version, current)) return state;
+    if (state.kind !== 'none' && !isNewer(latest.version, state.version)) return state;
+    return { kind: latest.asset ? 'available' : 'available-page', version: latest.version };
 }
