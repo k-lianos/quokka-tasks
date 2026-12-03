@@ -62,15 +62,19 @@ async function untilLoaded(_app: ElectronApplication, page: Page): Promise<void>
     await page.getByRole('button', { name: 'Today' }).waitFor();
 }
 
-/** Launch the built app on `dir` and wait until `ready` (by default: loaded). A launch that fails to get ready is closed. */
+/**
+ * Launch the built app on `dir` and wait until `ready` (by default: loaded). A launch that fails to get ready is closed.
+ * `args` are extra command-line switches, e.g. `--update-feed=<url>`.
+ */
 export async function launch(
     dir: string,
     ready: (app: ElectronApplication, page: Page) => Promise<void> = untilLoaded,
+    args: string[] = [],
 ): Promise<{ app: ElectronApplication; page: Page }> {
     checkBuild();
     if (!dir) throw new Error('launch needs a scratch data directory');
     const app = await _electron.launch({
-        args: ['.', '--no-sandbox', '--lang=en-GB', `--user-data-dir=${dir}`],
+        args: ['.', '--no-sandbox', '--lang=en-GB', `--user-data-dir=${dir}`, ...args],
         cwd: repoRoot,
         // Chromium on Linux reads LANGUAGE before --lang and LANG, so pin every locale variable.
         env: { ...process.env, TZ: 'Europe/Athens', LANG: 'en_GB.UTF-8', LANGUAGE: 'en_GB', LC_ALL: 'en_GB.UTF-8' },
@@ -102,15 +106,17 @@ export async function closeApp(app: ElectronApplication): Promise<void> {
     await exited;
 }
 
-export const test = base.extend<{ seed: DataFile | string | null; quokka: Quokka }>({
+export const test = base.extend<{ seed: DataFile | string | null; args: string[]; quokka: Quokka }>({
     seed: [null, { option: true }],
-    quokka: async ({ seed }, use) => {
+    /** Extra command-line switches for the app. */
+    args: [[], { option: true }],
+    quokka: async ({ seed, args }, use) => {
         const dir = await fs.mkdtemp(path.join(os.tmpdir(), 'quokka-e2e-'));
         const file = path.join(dir, 'tasks.json');
         try {
             if (seed !== null) await fs.writeFile(file, typeof seed === 'string' ? seed : JSON.stringify(seed));
             const today = todayLocal();
-            const { app, page } = await launch(dir);
+            const { app, page } = await launch(dir, untilLoaded, args);
             try {
                 await use({
                     app,

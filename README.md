@@ -5,7 +5,10 @@ A personal, offline desktop tasks app: a Monday–Sunday week view plus a backlo
 past days move to today automatically. Completed tickets stay on their day, sink to the bottom,
 and are locked until you change their status.
 
-Built with Electron and Angular. No internet connection is needed or used.
+Built with Electron and Angular. No internet connection is needed, and your tasks never leave your
+machine. The app checks GitHub for new releases (when online) and shows an **Update** button that
+downloads the new version to your Downloads folder. Install it by hand: on Linux
+`sudo apt install ~/Downloads/quokka-tasks_*_amd64.deb`, on Windows and macOS as described below.
 
 ## Run it
 

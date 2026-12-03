@@ -1,4 +1,5 @@
 import type { DataFile } from './types';
+import type { UpdateState } from './updates';
 
 export interface LoadResult {
     data: DataFile;
@@ -16,6 +17,16 @@ export interface TasksApi {
     window: WindowApi;
     /** The operating system, as Node's process.platform: 'linux', 'darwin' (macOS) or 'win32'. */
     platform: string;
+    /** Newer releases on GitHub: checked and downloaded by the main process. */
+    updates: UpdatesApi;
+}
+
+export interface UpdatesApi {
+    getState(): Promise<UpdateState>;
+    /** Calls the handler whenever the state changes; returns an unsubscribe function. */
+    onState(handler: (state: UpdateState) => void): () => void;
+    /** The update button: the main process acts on the current state (download, retry, show the file, open the release page). */
+    act(): void;
 }
 
 export interface WindowApi {
@@ -38,6 +49,9 @@ export const IPC = {
     windowClose: 'window:close',
     windowIsMaximized: 'window:is-maximized',
     windowMaximizedChange: 'window:maximized-change',
+    updateState: 'update:state',
+    updateGetState: 'update:get-state',
+    updateAction: 'update:action',
 } as const;
 
 declare global {
