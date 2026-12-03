@@ -1,10 +1,11 @@
-import { app, BrowserWindow, ipcMain, shell, type IpcMainEvent, type IpcMainInvokeEvent } from 'electron';
+import { app, BrowserWindow, ipcMain, net, powerMonitor, shell, type IpcMainEvent, type IpcMainInvokeEvent } from 'electron';
 import * as path from 'node:path';
 import { pathToFileURL } from 'node:url';
 import { IPC } from '../src/shared/api';
 import type { DataFile } from '../src/shared/types';
 import { openInBrowser } from './links';
 import { createStore, type Store } from './storage';
+import { createUpdater, FIRST_DELAY_MS, GITHUB_FEED_URL, type Updater } from './updates';
 
 const DEV_URL = 'http://localhost:4200';
 const FLUSH_TIMEOUT_MS = 2000;
@@ -48,9 +49,39 @@ function start(): void {
     ipcMain.on(IPC.windowClose, e => senderWindow(e)?.close()); // goes through handleCloseFlush
     ipcMain.handle(IPC.windowIsMaximized, e => senderWindow(e)?.isMaximized() ?? false);
 
+    const updater = createAppUpdater();
+    ipcMain.handle(IPC.updateGetState, () => updater?.state() ?? { kind: 'none' });
+    ipcMain.on(IPC.updateAction, () => updater?.act());
+    updater?.start();
+
     mainWindow = createWindow(store);
     app.on('activate', () => {
         if (BrowserWindow.getAllWindows().length === 0) mainWindow = createWindow(store);
+    });
+}
+
+/**
+ * The update checker, or null when checks are off. They run in the packaged app against GitHub. An
+ * unpackaged app (npm start, npm run dev) doesn't check, unless the e2e tests pass --update-feed=<url>:
+ * then it checks that URL at once, may download over http, and saves into <userData>/downloads.
+ */
+function createAppUpdater(): Updater | null {
+    const testFeed = app.isPackaged ? '' : app.commandLine.getSwitchValue('update-feed');
+    if (!app.isPackaged && !testFeed) return null;
+    return createUpdater({
+        feedUrl: testFeed || GITHUB_FEED_URL,
+        currentVersion: app.getVersion(),
+        platform: process.platform,
+        arch: process.arch,
+        downloadsDir: testFeed ? path.join(app.getPath('userData'), 'downloads') : app.getPath('downloads'),
+        firstDelayMs: testFeed ? 0 : FIRST_DELAY_MS,
+        allowHttp: !!testFeed,
+        fetch: (input, init) => net.fetch(input instanceof URL ? input.href : input, init),
+        isOnline: () => net.isOnline(),
+        onResume: cb => powerMonitor.on('resume', cb),
+        openExternal: url => openInBrowser(url, u => shell.openExternal(u)),
+        showItemInFolder: p => shell.showItemInFolder(p),
+        send: state => mainWindow?.webContents.send(IPC.updateState, state),
     });
 }
 
