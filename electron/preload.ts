@@ -18,6 +18,7 @@ const IPC = {
     updateState: 'update:state',
     updateGetState: 'update:get-state',
     updateAction: 'update:action',
+    exportCsv: 'export:csv',
 } as const satisfies typeof SharedIPC;
 
 const api: TasksApi = {
@@ -34,6 +35,7 @@ const api: TasksApi = {
         });
     },
     platform: process.platform,
+    exportCsv: (fileName: string, content: string) => ipcRenderer.invoke(IPC.exportCsv, fileName, content),
     updates: {
         getState: () => ipcRenderer.invoke(IPC.updateGetState),
         onState(handler) {

@@ -19,6 +19,8 @@ export interface TasksApi {
     platform: string;
     /** Newer releases on GitHub: checked and downloaded by the main process. */
     updates: UpdatesApi;
+    /** Asks where to save `content` (a Save dialog pre-filled with `fileName`) and writes it. Rejects if the file could not be written. */
+    exportCsv(fileName: string, content: string): Promise<'saved' | 'cancelled'>;
 }
 
 export interface UpdatesApi {
@@ -52,6 +54,7 @@ export const IPC = {
     updateState: 'update:state',
     updateGetState: 'update:get-state',
     updateAction: 'update:action',
+    exportCsv: 'export:csv',
 } as const;
 
 declare global {

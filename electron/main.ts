@@ -1,4 +1,5 @@
-import { app, BrowserWindow, ipcMain, net, powerMonitor, shell, type IpcMainEvent, type IpcMainInvokeEvent } from 'electron';
+import { app, BrowserWindow, dialog, ipcMain, net, powerMonitor, shell, type IpcMainEvent, type IpcMainInvokeEvent } from 'electron';
+import * as fs from 'node:fs/promises';
 import * as path from 'node:path';
 import { pathToFileURL } from 'node:url';
 import { IPC } from '../src/shared/api';
@@ -48,6 +49,17 @@ function start(): void {
     });
     ipcMain.on(IPC.windowClose, e => senderWindow(e)?.close()); // goes through handleCloseFlush
     ipcMain.handle(IPC.windowIsMaximized, e => senderWindow(e)?.isMaximized() ?? false);
+
+    // Export: the user picks where the file goes. Only the base name of the suggested name is used,
+    // so the renderer can't steer the folder. A failed write rejects, and the UI shows an error.
+    ipcMain.handle(IPC.exportCsv, async (e, fileName: string, content: string) => {
+        const options = { defaultPath: path.basename(fileName), filters: [{ name: 'CSV', extensions: ['csv'] }] };
+        const win = senderWindow(e);
+        const result = win ? await dialog.showSaveDialog(win, options) : await dialog.showSaveDialog(options);
+        if (result.canceled || !result.filePath) return 'cancelled';
+        await fs.writeFile(result.filePath, content, 'utf8');
+        return 'saved';
+    });
 
     const updater = createAppUpdater();
     ipcMain.handle(IPC.updateGetState, () => updater?.state() ?? { kind: 'none' });

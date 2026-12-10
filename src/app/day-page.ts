@@ -1,8 +1,9 @@
 import { CdkDrag, CdkDragDrop, CdkDragPlaceholder, CdkDropList } from '@angular/cdk/drag-drop';
 import { CdkScrollable } from '@angular/cdk/scrolling';
-import { Component, computed, inject, input, signal } from '@angular/core';
+import { Component, computed, effect, inject, input, signal } from '@angular/core';
 import { nowTicket, upNextToIndex } from '../domain/day';
 import { canDropInto } from '../domain/drop';
+import { csvFileName, dayCsv } from '../domain/export';
 import { deleteTicket, listOf, updateTicket } from '../domain/tickets';
 import { AddTicket } from './add-ticket';
 import { Board } from './board';
@@ -20,6 +21,27 @@ const CLICK_AFTER_DRAG_MS = 150;
     template: `
         <!-- cdkScrollable: the page (not the drop list) scrolls, and drag and drop must know to keep drops accurate. -->
         <div class="day-page" cdkScrollable>
+            <div class="day-toolbar">
+                <button type="button" class="button button-with-icon" [disabled]="!tickets().length" (click)="exportCsv()">
+                    <svg
+                        class="icon"
+                        viewBox="0 0 24 24"
+                        fill="none"
+                        stroke="currentColor"
+                        stroke-width="2"
+                        stroke-linecap="round"
+                        stroke-linejoin="round"
+                        aria-hidden="true"
+                    >
+                        <path d="M12 4v11M7 10l5 5 5-5M5 20h14" />
+                    </svg>
+                    Export CSV
+                </button>
+            </div>
+            @if (exportError()) {
+                <div class="banner banner-error" role="alert">Couldn't export: the file was not saved</div>
+            }
+
             @if (isToday()) {
                 <app-now-block [ticket]="now()" [emptyMessage]="tickets().length ? 'All done for today' : 'Nothing planned for today'" />
             }
@@ -98,6 +120,16 @@ export class DayPage {
     /** The ticket last completed from a row here; its Done row flashes so you can see where it went. */
     protected readonly justCompleted = signal<string | null>(null);
 
+    /** The last export failed to write; cleared on the next export or another day. */
+    protected readonly exportError = signal(false);
+
+    constructor() {
+        effect(() => {
+            this.date();
+            this.exportError.set(false);
+        });
+    }
+
     protected lastDragEnd = 0;
     protected readonly nowMs = Date.now;
 
@@ -108,6 +140,14 @@ export class DayPage {
             .map(t => t.id)
             .filter(id => id !== e.item.data);
         this.board.drop(e, upNextToIndex(others, this.now()?.id ?? null, e.currentIndex));
+    }
+
+    /** Save the day as CSV, rows in on-screen order (Now, Up next or Planned, Done). Cancelling the dialog is not an error. */
+    protected exportCsv(): void {
+        this.exportError.set(false);
+        const now = this.now();
+        const rows = [...(now ? [now] : []), ...this.upNext(), ...this.done()];
+        void window.api.exportCsv(csvFileName(this.date()), dayCsv(rows)).catch(() => this.exportError.set(true));
     }
 
     protected onOpen(id: string): void {
