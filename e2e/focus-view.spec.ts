@@ -3,8 +3,10 @@ import { formatDayHeader } from '../src/domain/dates';
 import type { DataFile } from '../src/shared/types';
 import { dataFile, day, drag, editor, expect, goTo, list, test, ticket, weekOf } from './app';
 
-const now = (page: Page) => page.getByRole('region', { name: 'Now' });
-const openT = (page: Page) => now(page).getByRole('button', { name: 'Open' }).click();
+// A Tango row's main button (priority and title) opens the editor.
+const tangoButton = (page: Page) =>
+    list(page, 'Up next').locator('app-day-row', { hasText: 'Tango' }).getByRole('button', { name: /Tango/ });
+const openT = (page: Page) => tangoButton(page).click();
 // Not exact: a label wrapping a <select> includes the selected option in its name ('Status Pending').
 const field = (page: Page, label: string) => editor(page).getByLabel(label);
 const dateField = (page: Page) => editor(page).getByLabel('Date', { exact: true });
@@ -53,7 +55,7 @@ test.describe('a pending ticket today', () => {
         await field(page, 'Due time').blur();
         await save(page);
         await expect.poll(() => findT(readData)).toMatchObject({ dueTime: '09:30' });
-        await expect(now(page)).toContainText('09:30');
+        await expect(list(page, 'Up next')).toContainText('09:30');
         await openT(page);
         await expect(field(page, 'Due time')).toHaveValue('09:30');
         await editor(page).getByRole('button', { name: 'Close' }).click();
@@ -61,20 +63,20 @@ test.describe('a pending ticket today', () => {
         await expect(list(page, formatDayHeader(day(0)))).toContainText('09:30');
     });
 
-    test('save closes the editor and focuses Open again', async ({ quokka: { page } }) => {
+    test('save closes the editor and focuses the row again', async ({ quokka: { page } }) => {
         await openT(page);
         await field(page, 'Title').fill('Tango 2');
         await save(page);
         await expect(editor(page)).toBeHidden();
-        await expect(now(page).getByRole('button', { name: 'Open' })).toBeFocused();
+        await expect(tangoButton(page)).toBeFocused();
     });
 
-    test('escape closes the editor and focuses Open again', async ({ quokka: { page } }) => {
+    test('escape closes the editor and focuses the row again', async ({ quokka: { page } }) => {
         await openT(page);
         await field(page, 'Title').focus();
         await page.keyboard.press('Escape');
         await expect(editor(page)).toBeHidden();
-        await expect(now(page).getByRole('button', { name: 'Open' })).toBeFocused();
+        await expect(tangoButton(page)).toBeFocused();
     });
 
     test('created and updated show, and updated changes', async ({ quokka: { page, readData } }) => {
@@ -122,7 +124,7 @@ test.describe('a timed ticket today', () => {
     });
 });
 
-test.describe('a timed ticket behind the Now ticket', () => {
+test.describe('a timed ticket below an in-progress ticket', () => {
     test.use({
         seed: dataFile([
             ticket({ id: 'n', title: 'November', date: day(0), position: 0, status: 'in_progress' }),

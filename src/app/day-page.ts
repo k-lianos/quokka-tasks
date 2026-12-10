@@ -1,23 +1,21 @@
-import { CdkDrag, CdkDragDrop, CdkDragPlaceholder, CdkDropList } from '@angular/cdk/drag-drop';
+import { CdkDrag, CdkDragPlaceholder, CdkDropList } from '@angular/cdk/drag-drop';
 import { CdkScrollable } from '@angular/cdk/scrolling';
 import { Component, computed, effect, inject, input, signal } from '@angular/core';
-import { nowTicket, upNextToIndex } from '../domain/day';
 import { canDropInto } from '../domain/drop';
 import { csvFileName, dayCsv } from '../domain/export';
 import { deleteTicket, listOf, updateTicket } from '../domain/tickets';
 import { AddTicket } from './add-ticket';
 import { Board } from './board';
 import { DayRow } from './day-row';
-import { NowBlock } from './now-block';
 import { TasksStore } from './tasks.store';
 
 /** Ignore a click that arrives this soon after a drag ends (the drop itself can produce one). */
 const CLICK_AFTER_DRAG_MS = 150;
 
-/** One day: on today, the Now ticket, then Up next and Done. Other days: Planned and Done. Past days are read-only. */
+/** One day: Up next (today) or Planned (future days), then Done. Other days: Planned and Done. Past days are read-only. */
 @Component({
     selector: 'app-day-page',
-    imports: [NowBlock, DayRow, AddTicket, CdkDropList, CdkDrag, CdkDragPlaceholder, CdkScrollable],
+    imports: [DayRow, AddTicket, CdkDropList, CdkDrag, CdkDragPlaceholder, CdkScrollable],
     template: `
         <!-- cdkScrollable: the page (not the drop list) scrolls, and drag and drop must know to keep drops accurate. -->
         <div class="day-page" cdkScrollable>
@@ -42,20 +40,15 @@ const CLICK_AFTER_DRAG_MS = 150;
                 <div class="banner banner-error" role="alert">Couldn't export: the file was not saved</div>
             }
 
-            @if (isToday()) {
-                <app-now-block [ticket]="now()" [emptyMessage]="tickets().length ? 'All done for today' : 'Nothing planned for today'" />
-            }
-
             @if (!isPast()) {
                 <section class="day-section" [attr.aria-label]="isToday() ? 'Up next' : 'Planned'">
                     <h2 class="day-section-heading">{{ isToday() ? 'Up next' : 'Planned' }}</h2>
-                    <!-- Now is shown above, not in this list, so drop indexes are mapped with upNextToIndex. -->
                     <div
                         class="day-cards"
                         cdkDropList
                         [cdkDropListData]="listKey()"
                         [cdkDropListEnterPredicate]="acceptsDrop"
-                        (cdkDropListDropped)="onDrop($event)"
+                        (cdkDropListDropped)="board.drop($event)"
                     >
                         @for (t of upNext(); track t.id) {
                             <app-day-row
@@ -112,9 +105,7 @@ export class DayPage {
     protected readonly isToday = computed(() => this.date() === this.store.today());
     protected readonly isPast = computed(() => this.date() < this.store.today());
     protected readonly tickets = computed(() => listOf(this.store.tickets(), this.date()));
-    private readonly open = computed(() => this.tickets().filter(t => t.status !== 'completed'));
-    protected readonly now = computed(() => (this.isToday() ? nowTicket(this.store.tickets(), this.date()) : null));
-    protected readonly upNext = computed(() => this.open().filter(t => t.id !== this.now()?.id));
+    protected readonly upNext = computed(() => this.tickets().filter(t => t.status !== 'completed'));
     protected readonly done = computed(() => this.tickets().filter(t => t.status === 'completed'));
 
     /** The ticket last completed from a row here; its Done row flashes so you can see where it went. */
@@ -135,18 +126,10 @@ export class DayPage {
 
     protected readonly acceptsDrop = (): boolean => canDropInto(this.date(), this.store.today());
 
-    protected onDrop(e: CdkDragDrop<string | null>): void {
-        const others = this.open()
-            .map(t => t.id)
-            .filter(id => id !== e.item.data);
-        this.board.drop(e, upNextToIndex(others, this.now()?.id ?? null, e.currentIndex));
-    }
-
-    /** Save the day as CSV, rows in on-screen order (Now, Up next or Planned, Done). Cancelling the dialog is not an error. */
+    /** Save the day as CSV, rows in on-screen order (Up next or Planned, then Done). Cancelling the dialog is not an error. */
     protected exportCsv(): void {
         this.exportError.set(false);
-        const now = this.now();
-        const rows = [...(now ? [now] : []), ...this.upNext(), ...this.done()];
+        const rows = [...this.upNext(), ...this.done()];
         void window.api.exportCsv(csvFileName(this.date()), dayCsv(rows)).catch(() => this.exportError.set(true));
     }
 

@@ -1,6 +1,5 @@
 import { dataFile, day, editor, expect, goTo, list, test, ticket } from './app';
 
-const now = (page: import('@playwright/test').Page) => page.getByRole('region', { name: 'Now' });
 const row = (scope: import('@playwright/test').Locator, title: string) => scope.locator('app-day-row', { hasText: title });
 
 test.describe('with an in-progress ticket', () => {
@@ -12,12 +11,10 @@ test.describe('with an in-progress ticket', () => {
         ]),
     });
 
-    test('Now is the in-progress ticket', async ({ quokka: { page } }) => {
-        await expect(now(page)).toContainText('Charlie');
+    test('today has no Now box; Up next lists every open ticket in priority order', async ({ quokka: { page } }) => {
+        await expect(page.getByRole('region', { name: 'Now' })).toHaveCount(0);
         const upNext = list(page, 'Up next');
-        await expect(upNext).toContainText('Alpha');
-        await expect(upNext).toContainText('Bravo');
-        await expect(upNext).not.toContainText('Charlie');
+        await expect(upNext.locator('app-day-row')).toHaveText([/Alpha/, /Bravo/, /Charlie/]);
         await expect(upNext.getByRole('button', { name: 'Start' })).toHaveCount(2);
     });
 
@@ -29,18 +26,19 @@ test.describe('with an in-progress ticket', () => {
     });
 
     test('Delete removes an Up next ticket without asking', async ({ quokka: { page, readData } }) => {
-        await expect(now(page).getByRole('button', { name: 'Delete' })).toHaveCount(0);
         await row(list(page, 'Up next'), 'Bravo').getByRole('button', { name: 'Delete' }).click();
         await expect(list(page, 'Up next')).not.toContainText('Bravo');
         await expect(page.getByRole('dialog')).toHaveCount(0);
         await expect.poll(async () => (await readData()).tickets.map(t => t.id)).not.toContain('b');
     });
 
-    test('deleting the Now ticket re-picks Now', async ({ quokka: { page } }) => {
-        await now(page).getByRole('button', { name: 'Open' }).click();
+    test('deleting an in-progress ticket from the editor removes its row', async ({ quokka: { page } }) => {
+        await row(list(page, 'Up next'), 'Charlie')
+            .getByRole('button', { name: /Charlie/ })
+            .click();
         await editor(page).getByRole('button', { name: 'Delete' }).click();
         await page.getByRole('alertdialog').getByRole('button', { name: 'Delete' }).click();
-        await expect(now(page)).toContainText('Alpha');
+        await expect(list(page, 'Up next')).not.toContainText('Charlie');
     });
 });
 
@@ -51,6 +49,10 @@ test.describe('with two in-progress tickets', () => {
             ticket({ id: 'b', title: 'Bravo', date: day(0), position: 1, status: 'in_progress' }),
             ticket({ id: 'c', title: 'Charlie', date: day(0), position: 2, status: 'in_progress' }),
         ]),
+    });
+
+    test('both in-progress tickets show in Up next', async ({ quokka: { page } }) => {
+        await expect(list(page, 'Up next').locator('app-day-row')).toHaveText([/Alpha/, /Bravo/, /Charlie/]);
     });
 
     test('an in-progress Up next row shows Complete but not Start', async ({ quokka: { page } }) => {
@@ -74,10 +76,6 @@ test.describe('with pending and completed tickets', () => {
             ticket({ id: 'd', title: 'Delta', date: day(0), position: 2, status: 'completed' }),
             ticket({ id: 'p', title: 'Past done', date: day(-1), position: 0, status: 'completed' }),
         ]),
-    });
-
-    test('Now is the first open ticket when none is in progress', async ({ quokka: { page } }) => {
-        await expect(now(page)).toContainText('Alpha');
     });
 
     test('completed tickets show under Done', async ({ quokka: { page } }) => {
