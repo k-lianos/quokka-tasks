@@ -75,7 +75,7 @@ test.describe('an open ticket today, just before midnight', () => {
     test('rollover past midnight while open', async ({ quokka: { app, page, readData, today } }) => {
         await app.context().clock.install({ time: new Date(`${today}T23:59:30`) });
         await page.reload();
-        await expect(page.getByRole('region', { name: 'Now' })).toContainText('Mike');
+        await expect(list(page, 'Up next')).toContainText('Mike');
         await page.clock.runFor('01:00');
         await expect(page).toHaveURL(new RegExp(`#/day/${day(1)}$`));
         await expect.poll(() => find(readData, 'm')).toMatchObject({ date: day(1) });

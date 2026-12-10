@@ -48,7 +48,7 @@ test.describe('today', () => {
         const out = path.join(dir, 'out.csv');
         await stubSaveDialog(app, out);
         await exportButton(page).click();
-        await expect.poll(() => readIfThere(out)).toBe(`${BOM}Task,Done\r\n"Καφές, ""now""",no\r\nAlpha,no\r\nDone one,yes\r\n`);
+        await expect.poll(() => readIfThere(out)).toBe(`${BOM}Task,Done\r\nAlpha,no\r\n"Καφές, ""now""",no\r\nDone one,yes\r\n`);
         expect(await askedFor(app)).toEqual([`quokka-tasks-${day(0)}.csv`]);
     });
 
