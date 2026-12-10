@@ -14,12 +14,12 @@ electron/     main process + preload (Node, Electron)  ◄───────�
 src/app/      Angular UI (renderer)                    ◄────────┘
 ```
 
-| Folder        | Contains                                                                                     | May import                          |
-| ------------- | -------------------------------------------------------------------------------------------- | ----------------------------------- |
-| `src/domain/` | Ticket, date, view and rollover rules, data-file validation, update rules (`updates.ts`)     | `src/shared/` only                  |
-| `src/shared/` | `types.ts` (data model), `api.ts` (IPC channels, `window.api`), `updates.ts` (`UpdateState`) | nothing                             |
-| `electron/`   | `main.ts`, `preload.ts`, `storage.ts`, `updates.ts`, `download.ts`                           | Node built-ins, Electron, the above |
-| `src/app/`    | Angular components and services                                                              | Angular, `@angular/cdk`, the above  |
+| Folder        | Contains                                                                                                           | May import                          |
+| ------------- | ------------------------------------------------------------------------------------------------------------------ | ----------------------------------- |
+| `src/domain/` | Ticket, date, view and rollover rules, data-file validation, update rules (`updates.ts`), CSV export (`export.ts`) | `src/shared/` only                  |
+| `src/shared/` | `types.ts` (data model), `api.ts` (IPC channels, `window.api`), `updates.ts` (`UpdateState`)                       | nothing                             |
+| `electron/`   | `main.ts`, `preload.ts`, `storage.ts`, `updates.ts`, `download.ts`                                                 | Node built-ins, Electron, the above |
+| `src/app/`    | Angular components and services                                                                                    | Angular, `@angular/cdk`, the above  |
 
 `src/domain/` and `src/shared/` import nothing from Angular, Electron, Node or the DOM. Both builds compile them: `tsconfig.electron.json` includes them next to `electron/`, and the Angular build pulls them in through `src/app/`. Keep every rule that can be a pure function here, with a `*.test.ts` beside it.
 
@@ -72,6 +72,7 @@ The channels are in `IPC` in `src/shared/api.ts`:
 - `tasks:load` and `tasks:save` load and save the whole `DataFile`. There are no partial updates.
 - `app:flush-request` and `app:flush-done` run the close handshake. When the window closes, the main process asks the UI to flush pending edits (the UI has none today: ticket edits save only on Save), waits for the UI and then for the storage queue to drain, and only then closes. A 2-second timeout bounds the whole sequence.
 - `window:*` carries the minimize, maximize and close buttons and maximize-state updates for the frameless window.
+- `export:csv` takes a suggested file name and the CSV text, shows the native Save dialog and writes the file. It resolves to `saved` or `cancelled` and rejects if the write fails. The main process uses only the base name of the suggested name, so the UI can't pick the folder.
 - `update:state` pushes every change of the `UpdateState` to the UI, `update:get-state` returns the current one (for a UI that loads or reloads after a push), and `update:action` is the update button's click.
 
 ### Updates
@@ -100,7 +101,7 @@ The router uses hash URLs: `#/day/2026-11-26` and `#/week/2026-11-23`, where a w
 ### Components
 
 - **`App`** (the shell): title bar (`AppHeader` with `UpdateButton` and `WindowControls`), banners, the routed page beside the backlog list, and the ticket editor. One `cdkDropListGroup` spans the routed page and the backlog, so tickets can be dragged between any of their lists.
-- **`DayPage`**: one day, as a list of `DayRow`s. On today, `NowBlock` shows the ticket to work on (`nowTicket` in `domain/day.ts`) and Up next lists the other open tickets. Other future days show a Planned list instead, and every day shows its Done list. Past days are read-only. Up next hides the Now ticket, so `upNextToIndex` maps its drop indexes back to positions in the day.
+- **`DayPage`**: one day, as a list of `DayRow`s. On today, `NowBlock` shows the ticket to work on (`nowTicket` in `domain/day.ts`) and Up next lists the other open tickets. Other future days show a Planned list instead, and every day shows its Done list. Past days are read-only. An **Export CSV** button at the top (disabled on a day with no tickets, enabled on past days too) saves the day through `export:csv`: `dayCsv` (`domain/export.ts`) writes a `Task,Done` header and one row per ticket in on-screen order (Now, Up next or Planned, Done), with `yes` for completed and `no` otherwise, as UTF-8 with a BOM and CRLF so Excel, Google Sheets and LibreOffice open it cleanly. A failed write shows an error banner on the page. Up next hides the Now ticket, so `upNextToIndex` maps its drop indexes back to positions in the day.
 - **`WeekPage`**: seven `TicketList`s, Monday to Sunday.
 - **`TicketList`** and **`TicketCard`**: a list of draggable cards with completed cards locked at the bottom, plus **`AddTicket`** for creating tickets. `TicketCard`, `DayRow` and `NowBlock` show a ticket's due time (`14:00`, always 24-hour) next to its status when it has one. The backlog is a `TicketList` with date `null`.
 - **`FocusView`**: the modal ticket editor. Title, description, status, date, due time, priority, estimate and link are drafts until **Save** (disabled while the title is empty), which saves and closes the modal; closing the modal or the window without saving discards them. `Board` remembers what had focus when the modal opened (the card or button clicked) and focuses it again on every close, unless that element is gone (deleted, or moved to another list by the save). The date is a native date input, a native time input for the due time, and a "No date (backlog)" checkbox (which also clears the time). Both inputs take only complete values while typing and settle when focus leaves them, because Chromium reports partial input as a change. Past days are allowed only for completed tickets (`isDateAllowed`), so a draft that breaks the rule snaps to today with a note. Save goes through `saveTicketEdits` (`domain/tickets.ts`), which moves a ticket whose date changed to the end of the new list's open tickets and enforces the same rule. The link field shows an **Open** link (`target="_blank"`) only when the draft is an `http(s)` URL; the main process opens it in the system browser. The modal also shows the created and updated dates. Delete asks first through **`ConfirmDialog`**.
@@ -111,6 +112,7 @@ The router uses hash URLs: `#/day/2026-11-26` and `#/week/2026-11-23`, where a w
 - **End-to-end tests (Playwright)** in `e2e/*.spec.ts` drive the built app with `_electron.launch`: main process, preload, IPC, storage and UI together. `npm run test:e2e` type-checks them (`tsconfig.e2e.json`) and runs them against the current `dist/`, so build first: the fixture refuses to launch when `dist/` is missing or older than any file in `src/` or `electron/` (unit tests and fixtures aside).
 - **The fixture** (`e2e/app.ts`) gives each test a fresh temp directory passed as `--user-data-dir`, writes the test's seed as `tasks.json`, and launches with `--no-sandbox` and `--lang=en-GB` (a 24-hour time input everywhere). It exposes the window and `readData()` for what was saved. Real data is never touched; a test asserts the app's data path is the temp dir.
 - **Updates** (`e2e/updates.spec.ts`) run a local fake release server per test and launch with `--update-feed` pointing at it (the fixture's `args` option), so the real Downloads folder and GitHub are never touched.
+- **Export** (`e2e/export.spec.ts`) replaces `dialog.showSaveDialog` in the main process (`app.evaluate`) with a stub that answers a path in the test's temp dir or cancels, so no real dialog opens.
 - **Dates** in seeds are relative to the real today (`day(n)`, `weekOf(n)`), and the tests and app share `TZ=Europe/Athens`. Past days inside a week come from the previous week, so results don't depend on the weekday. A test that crosses midnight fails with a clear message. Only the midnight-rollover test fakes the clock (`clock.install`).
 - **Selectors** are roles, accessible names and labels, never CSS classes. Lists are named regions: a week column by its heading (`Mon 23`), `Backlog`, and the Day sections `Up next`, `Planned` and `Done`.
 - **Saves are async**: disk checks poll (`expect.poll`). There are no retries: a flaky test is a bug to fix.
