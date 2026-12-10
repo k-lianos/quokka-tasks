@@ -1,6 +1,6 @@
 {
     "name": "quokka-tasks",
-    "version": "0.8.0",
+    "version": "0.9.0",
     "scripts": {
         "ng": "ng",
         "serve": "ng serve",
